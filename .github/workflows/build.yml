@@ -34,41 +34,45 @@ jobs:
         config:
         - {
             # (x86_64)
-            # https://github.com/actions/runner-images/blob/main/images/windows/Windows2019-Readme.md
-            # https://github.com/actions/runner-images/blob/main/images/windows/Windows2022-Readme.md
-            name: "Windows 2022 MSVC",
+            # https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
+            name: "Windows 2025 MSVC",
             artifact: "Windows.7z",
-            os: windows-2022,
+            os: windows-2025,
             cc: "cl", cxx: "cl",
-            # vcvars64.bat (Use the 64-bit x64-native tools to build 64-bit x64 code.) 
-            # set default parameters and call VsDevCmd.bat to set up the specified build architecture environment
-            # https://docs.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-160
-            # Or call "C:/Program Files (x86)/Microsoft Visual Studio/2019/Enterprise/Common7/Tools/VsDevCmd.bat" -arch=x64
-            # https://github.com/actions/runner-images/blob/main/images/windows/Windows2022-Readme.md#visual-studio-enterprise-2022
-            # "C:/Program Files/Microsoft Visual Studio/2022/Enterprise"
-            environment_script: "C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build/vcvars64.bat"
+            # Visual Studio Enterprise 2026 (v18) on windows-2025
+            environment_script: "C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Auxiliary/Build/vcvars64.bat"
           }
         - {
             # (x86_64)
-            # https://github.com/actions/virtual-environments/blob/main/images/linux/Ubuntu2204-Readme.md
-            name: "Ubuntu 24.04 Clang",
+            # https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md
+            name: "Ubuntu 26.04 Clang",
             artifact: "Linux.7z",
-            os: ubuntu-24.04,
-            # cc: "gcc", cxx: "g++"
-            cc: "clang", cxx: "clang++" # from Aseprite 1.2.31 due to skia upgrade to m96-2f1f21b8a9 from m81-b607b32047.
+            os: ubuntu-26.04,
+            cc: "clang", cxx: "clang++"
           }
-        - { 
+        - {
             # (x86_64)
-            # https://github.com/actions/virtual-environments/blob/main/images/macos/macos-13-Readme.md
-            # https://github.com/actions/virtual-environments/blob/main/images/macos/macos-13-Readme.md#installed-sdks
-            # https://github.com/actions/runner-images/blob/main/images/macos/macos-14-Readme.md
-            # https://github.com/actions/runner-images/blob/main/images/macos/macos-14-Readme.md#installed-sdks
-            name: "macOS 14 Clang",
-            artifact: "macOS.7z",
-            os: macos-14,
+            # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md#xcode
+            name: "macOS 15 x64 Clang",
+            artifact: "macOS-x64.7z",
+            os: macos-15-intel,
+            arch: "x86_64",
+            skia_arch: "x64",
+            deployment_target: "10.9",
             cc: "clang", cxx: "clang++",
-            # https://github.com/actions/runner-images/blob/main/images/macos/macos-14-Readme.md#xcode
-            xcode_ver: "15.4", macos_sdk: "14.5"
+            xcode_ver: "16.4", macos_sdk: "15.5"
+          }
+        - {
+            # (arm64)
+            # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md#xcode
+            name: "macOS 15 arm64 Clang",
+            artifact: "macOS-arm64.7z",
+            os: macos-15,
+            arch: "arm64",
+            skia_arch: "arm64",
+            deployment_target: "11.0",
+            cc: "clang", cxx: "clang++",
+            xcode_ver: "16.4", macos_sdk: "15.5"
           }
 
     steps:
@@ -96,7 +100,7 @@ jobs:
       #   if: runner.os == 'Linux'
       #   uses: KyleMayes/install-llvm-action@v1
       #   with:
-      #     version: "14"
+      #     version: "17"
 
       - name: Print Clang version
         if: runner.os == 'Linux'
@@ -109,7 +113,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get -y -qq update
-          sudo apt-get -y install clang-14 libc++-14-dev libc++abi-14-dev
+          sudo apt-get -y install clang-17 libc++-17-dev libc++abi-17-dev
           sudo apt-get -y --no-install-recommends install libx11-dev libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev libfontconfig1-dev
 
       - name: Download Skia and Other Dependencies
@@ -123,7 +127,7 @@ jobs:
           elseif ("${{ runner.os }}" STREQUAL "Linux")
             set(skia_suffix "Linux-Release-x64.zip")
           elseif ("${{ runner.os }}" STREQUAL "macOS")
-            set(skia_suffix "macOS-Release-x64.zip")
+            set(skia_suffix "macOS-Release-${{ matrix.config.skia_arch }}.zip")
           endif()
 
           set(skia_url "https://github.com/aseprite/skia/releases/download/${skia_version}/Skia-${skia_suffix}")
@@ -273,8 +277,8 @@ jobs:
                 -S .
                 -B build
                 -D CMAKE_BUILD_TYPE=$ENV{BUILD_TYPE}
-                -D CMAKE_OSX_ARCHITECTURES=x86_64
-                -D CMAKE_OSX_DEPLOYMENT_TARGET=10.9
+                -D CMAKE_OSX_ARCHITECTURES=${{ matrix.config.arch }}
+                -D CMAKE_OSX_DEPLOYMENT_TARGET=${{ matrix.config.deployment_target }}
                 -D CMAKE_OSX_SYSROOT=/Applications/Xcode_${{ matrix.config.xcode_ver }}.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX${{ matrix.config.macos_sdk }}.sdk
                 -D ENABLE_SENTRY=OFF
                 -D ENABLE_CCACHE=OFF
@@ -282,8 +286,8 @@ jobs:
                 -D LAF_WITH_EXAMPLES=OFF
                 -D LAF_WITH_TESTS=OFF
                 -D SKIA_DIR=$ENV{GITHUB_WORKSPACE}/deps/skia
-                -D SKIA_LIBRARY_DIR=$ENV{GITHUB_WORKSPACE}/deps/skia/out/Release-x64
-                -D SKIA_LIBRARY=$ENV{GITHUB_WORKSPACE}/deps/skia/out/Release-x64/libskia.a
+                -D SKIA_LIBRARY_DIR=$ENV{GITHUB_WORKSPACE}/deps/skia/out/Release-${{ matrix.config.skia_arch }}
+                -D SKIA_LIBRARY=$ENV{GITHUB_WORKSPACE}/deps/skia/out/Release-${{ matrix.config.skia_arch }}/libskia.a
                 -G Ninja
                 -D CMAKE_MAKE_PROGRAM=ninja
               RESULT_VARIABLE result
